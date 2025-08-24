@@ -103,26 +103,37 @@
 
                 <!-- Mood & Gratitude Journal -->
                 <div id="journal-tab" class="tab-content fade-in hidden">
-                    <h2 class="text-2xl font-bold text-slate-700 mb-4">My Journal</h2>
-                    <div class="space-y-6">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                         <div>
-                            <label class="block text-md font-medium text-slate-600 mb-2">How are you feeling?</label>
-                            <div class="flex justify-around items-center bg-slate-100 p-4 rounded-lg">
-                                <button onclick="selectMood('😄')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😄</button>
-                                <button onclick="selectMood('😊')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😊</button>
-                                <button onclick="selectMood('😐')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😐</button>
-                                <button onclick="selectMood('😔')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😔</button>
-                                <button onclick="selectMood('😠')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😠</button>
+                            <h2 class="text-2xl font-bold text-slate-700 mb-4">New Entry</h2>
+                            <div class="space-y-6">
+                                <div>
+                                    <label class="block text-md font-medium text-slate-600 mb-2">How are you feeling?</label>
+                                    <div class="flex justify-around items-center bg-slate-100 p-4 rounded-lg">
+                                        <button onclick="selectMood('😄')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😄</button>
+                                        <button onclick="selectMood('😊')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😊</button>
+                                        <button onclick="selectMood('😐')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😐</button>
+                                        <button onclick="selectMood('😔')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😔</button>
+                                        <button onclick="selectMood('😠')" class="mood-emoji text-4xl transform hover:scale-125 transition-transform">😠</button>
+                                    </div>
+                                    <input type="hidden" id="selected-mood" value="">
+                                </div>
+                                <div>
+                                    <label for="journal-entry" class="block text-md font-medium text-slate-600 mb-2">Today, I'm grateful for...</label>
+                                    <textarea id="journal-entry" rows="6" class="w-full border-slate-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" placeholder="Write down something that made you smile, a small win, or anything you appreciate."></textarea>
+                                </div>
+                                <button id="save-journal" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg transition-colors duration-300 shadow-md">
+                                    Save Entry
+                                </button>
                             </div>
-                            <input type="hidden" id="selected-mood" value="">
                         </div>
                         <div>
-                            <label for="journal-entry" class="block text-md font-medium text-slate-600 mb-2">Today, I'm grateful for...</label>
-                            <textarea id="journal-entry" rows="6" class="w-full border-slate-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" placeholder="Write down something that made you smile, a small win, or anything you appreciate."></textarea>
+                             <h2 class="text-2xl font-bold text-slate-700 mb-4">Past Entries</h2>
+                             <div id="journal-history" class="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
+                                <!-- Journal history will be loaded here -->
+                                <p id="loading-journal" class="text-slate-500">Loading your journal...</p>
+                             </div>
                         </div>
-                        <button id="save-journal" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg transition-colors duration-300 shadow-md">
-                            Save Entry
-                        </button>
                     </div>
                 </div>
 
@@ -181,13 +192,31 @@
     <div id="toast" class="fixed bottom-5 right-5 bg-green-500 text-white py-2 px-4 rounded-lg shadow-lg transition-opacity duration-300 opacity-0">
         Journal entry saved!
     </div>
+    
+    <!-- --- Firebase Integration --- -->
+    <script type="module">
+        // Import the functions you need from the SDKs you need
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-    <script>
+        // Your web app's Firebase configuration
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        
+        // --- App Logic ---
+        let currentUserId = null;
+
         // --- Tab Navigation Logic ---
         const tabs = document.querySelectorAll('.tab-content');
         const tabButtons = document.querySelectorAll('.tab-button');
 
-        function showTab(tabId) {
+        window.showTab = function(tabId) {
             tabs.forEach(tab => {
                 tab.classList.add('hidden');
             });
@@ -215,7 +244,7 @@
                 </div>
             `;
             chatWindow.appendChild(bubble);
-            chatWindow.scrollTop = chatWindow.scrollHeight; // Auto-scroll to bottom
+            chatWindow.scrollTop = chatWindow.scrollHeight;
         };
 
         const handleSendMessage = async () => {
@@ -223,29 +252,18 @@
             if (message) {
                 addMessage(message, 'user');
                 chatInput.value = '';
-                // Simulate AI thinking
                 setTimeout(async () => {
-                    addMessage("Thinking...", 'ai-typing');
                     const aiResponse = await getAIResponse(message);
-                    // Remove "Thinking..." message
-                    const typingIndicator = chatWindow.querySelector('.chat-bubble-ai-typing');
-                    if(typingIndicator) typingIndicator.parentElement.parentElement.remove();
-                    
                     addMessage(aiResponse, 'ai');
                 }, 500);
             }
         };
 
-        // Call Gemini API for a response
         const getAIResponse = async (prompt) => {
-            // This is a simplified call to the Gemini API.
-            // In a real app, you'd handle API keys and errors more robustly.
             const fullPrompt = `You are Zenith AI, a friendly and supportive wellness buddy for young people. You are not a therapist. Your goal is to be empathetic, encouraging, and provide gentle, positive guidance. Keep your responses concise (2-3 sentences). User says: "${prompt}"`;
-            
-            let chatHistory = [];
-            chatHistory.push({ role: "user", parts: [{ text: fullPrompt }] });
+            let chatHistory = [{ role: "user", parts: [{ text: fullPrompt }] }];
             const payload = { contents: chatHistory };
-            const apiKey = ""; // API key is handled by the environment
+            const apiKey = "";
             const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
 
             try {
@@ -258,20 +276,17 @@
                 if (result.candidates && result.candidates.length > 0) {
                     return result.candidates[0].content.parts[0].text;
                 } else {
-                    return "I'm not sure how to respond to that, but I'm here to listen. Could you tell me more?";
+                    return "I'm not sure how to respond to that, but I'm here to listen.";
                 }
             } catch (error) {
                 console.error("Error fetching AI response:", error);
-                return "Sorry, I'm having a little trouble connecting right now. Let's try again in a moment.";
+                return "Sorry, I'm having a little trouble connecting right now.";
             }
         };
 
-
         sendButton.addEventListener('click', handleSendMessage);
         chatInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                handleSendMessage();
-            }
+            if (e.key === 'Enter') handleSendMessage();
         });
 
         // --- Journal Logic ---
@@ -279,8 +294,10 @@
         const selectedMoodInput = document.getElementById('selected-mood');
         const saveJournalButton = document.getElementById('save-journal');
         const toast = document.getElementById('toast');
+        const journalHistoryContainer = document.getElementById('journal-history');
+        const loadingJournal = document.getElementById('loading-journal');
 
-        function selectMood(mood) {
+        window.selectMood = function(mood) {
             selectedMoodInput.value = mood;
             moodEmojis.forEach(emoji => {
                 emoji.classList.remove('ring-4', 'ring-blue-300', 'rounded-full');
@@ -288,31 +305,81 @@
             event.currentTarget.classList.add('ring-4', 'ring-blue-300', 'rounded-full');
         }
 
-        saveJournalButton.addEventListener('click', () => {
+        saveJournalButton.addEventListener('click', async () => {
             const mood = selectedMoodInput.value;
-            const entry = document.getElementById('journal-entry').value;
-
+            const entry = document.getElementById('journal-entry').value.trim();
+            
+            if (!currentUserId) {
+                alert("You must be signed in to save entries.");
+                return;
+            }
             if (!mood) {
-                alert('Please select a mood!'); // In a real app, use a custom modal
+                alert('Please select a mood!');
+                return;
+            }
+            if (!entry) {
+                alert('Please write a journal entry.');
                 return;
             }
 
-            // In a real app, you would send this data to your backend (e.g., Firestore)
-            console.log('Mood:', mood);
-            console.log('Entry:', entry);
-            // Here you would also run sentiment analysis on the 'entry' text.
+            try {
+                // --- Firebase Integration (FIXED): Use the correct path for user data ---
+                const collectionPath = collection(db, "artifacts", appId, "users", currentUserId, "journalEntries");
+                await addDoc(collectionPath, {
+                    userId: currentUserId,
+                    mood: mood,
+                    entry: entry,
+                    createdAt: serverTimestamp() 
+                });
 
-            // Show confirmation toast
-            toast.classList.remove('opacity-0');
-            setTimeout(() => {
-                toast.classList.add('opacity-0');
-            }, 3000);
+                toast.classList.remove('opacity-0');
+                setTimeout(() => toast.classList.add('opacity-0'), 3000);
 
-            // Clear inputs
-            selectedMoodInput.value = '';
-            document.getElementById('journal-entry').value = '';
-            moodEmojis.forEach(emoji => emoji.classList.remove('ring-4', 'ring-blue-300', 'rounded-full'));
+                selectedMoodInput.value = '';
+                document.getElementById('journal-entry').value = '';
+                moodEmojis.forEach(emoji => emoji.classList.remove('ring-4', 'ring-blue-300', 'rounded-full'));
+            } catch (e) {
+                console.error("Error adding document: ", e);
+                alert("There was an error saving your entry.");
+            }
         });
+
+        // --- Firebase Integration (FIXED): Function to fetch and display journal entries from the correct path ---
+        const loadJournalEntries = (userId) => {
+            const collectionPath = collection(db, "artifacts", appId, "users", userId, "journalEntries");
+            const q = query(collectionPath);
+
+            onSnapshot(q, (querySnapshot) => {
+                loadingJournal.style.display = 'none';
+                journalHistoryContainer.innerHTML = ''; // Clear previous entries
+                
+                const entries = [];
+                querySnapshot.forEach((doc) => {
+                    entries.push({ id: doc.id, ...doc.data() });
+                });
+
+                // Sort entries by date, newest first
+                entries.sort((a, b) => b.createdAt?.toDate() - a.createdAt?.toDate());
+
+                if (entries.length === 0) {
+                     journalHistoryContainer.innerHTML = '<p class="text-slate-500">No past entries yet. Write one to get started!</p>';
+                } else {
+                    entries.forEach(data => {
+                        const entryDiv = document.createElement('div');
+                        entryDiv.className = 'bg-slate-100 p-4 rounded-lg';
+                        const date = data.createdAt ? data.createdAt.toDate().toLocaleDateString() : 'Just now';
+                        entryDiv.innerHTML = `
+                            <div class="flex items-center justify-between">
+                                <span class="text-3xl">${data.mood}</span>
+                                <span class="text-sm text-slate-500">${date}</span>
+                            </div>
+                            <p class="mt-2 text-slate-700">${data.entry}</p>
+                        `;
+                        journalHistoryContainer.appendChild(entryDiv);
+                    });
+                }
+            });
+        };
 
         // --- SOS Modal Logic ---
         const sosButton = document.getElementById('sos-button');
@@ -329,14 +396,36 @@
             sosModal.classList.remove('flex');
         });
 
-        // Close modal if clicking outside of it
         sosModal.addEventListener('click', (e) => {
             if (e.target === sosModal) {
                 sosModal.classList.add('hidden');
                 sosModal.classList.remove('flex');
             }
         });
+        
+        // --- Firebase Integration: Authentication ---
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                // User is signed in.
+                currentUserId = user.uid;
+                console.log("User signed in with ID:", currentUserId);
+                loadJournalEntries(currentUserId);
+            } else {
+                // User is signed out. Sign in with the provided token or anonymously.
+                const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                if (initialAuthToken) {
+                    signInWithCustomToken(auth, initialAuthToken).catch((error) => {
+                        console.error("Custom token sign-in error:", error);
+                    });
+                } else {
+                    signInAnonymously(auth).catch((error) => {
+                        console.error("Anonymous sign-in error:", error);
+                    });
+                }
+            }
+        });
 
     </script>
 </body>
 </html>
+
